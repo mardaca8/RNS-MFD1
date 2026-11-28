@@ -390,6 +390,19 @@ configure_openauto() {
     BT_ADDR=$(bluetoothctl list 2> /dev/null | awk '/Controller/ {print $2; exit}')
     [ -n "$BT_ADDR" ] && sed -i "s/^AdapterAddress=.*/AdapterAddress=$BT_ADDR/" /etc/openauto/openauto.ini
 
+    # rnsaa (Type=simple) counts as started before Python has created its virtual keyboard. If
+    # openauto opened the input devices first, the MFD buttons did nothing on some boots.
+    cat > /usr/local/bin/rns-wait-keys << 'EOF'
+#!/bin/sh
+# Wait (max 15 s) for rnsaa's virtual keyboard, so openauto finds it at start
+for i in $(seq 30); do
+    grep -q rns-mfd-keys /proc/bus/input/devices && exit 0
+    sleep 0.5
+done
+echo "rns-mfd-keys not found, starting openauto without MFD buttons"
+EOF
+    chmod +x /usr/local/bin/rns-wait-keys
+
     # openauto reads openauto.ini from its working directory
     mkdir -p /etc/systemd/system/openauto.service.d
     cat > /etc/systemd/system/openauto.service.d/rns.conf << 'EOF'
@@ -397,6 +410,7 @@ configure_openauto() {
 After=rnsaa.service hostapd.service pulseaudio-system.service
 
 [Service]
+ExecStartPre=/usr/local/bin/rns-wait-keys
 WorkingDirectory=/etc/openauto
 Environment="QT_QPA_EGLFS_HIDECURSOR=1"
 Environment="PULSE_SERVER=unix:/run/pulse/native"

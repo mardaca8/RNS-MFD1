@@ -63,6 +63,10 @@ class FisText:
         self._shown = None
 
     def start(self):
+        if self.fixed:
+            log.info("FIS: sending '%s' / '%s' every %.0f s", *self.fixed, INTERVAL)
+        else:
+            log.info("FIS: sending now playing from %s", self.path)
         threading.Thread(target=self._run, name="fis", daemon=True).start()
 
     def stop(self):
