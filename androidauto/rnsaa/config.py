@@ -30,7 +30,7 @@ DEFAULT_BUTTONS = {
 class Config:
     can_channel: str = "can0"
     long_press: float = 0.4
-    fis: bool = True  # text on the instrument cluster instead of TV/VIDEO
+    fis: bool = False  # cluster text (RNS-E/RNS-D CAN); the MFD1's cluster is not on this bus
     fis_nowplaying: bool = False  # artist / song from the phone instead of the fixed lines
     fis_line1: str = "Android"
     fis_line2: str = "Auto"

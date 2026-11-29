@@ -447,7 +447,20 @@ EOF
     [ -d /etc/cloud ] && touch /etc/cloud/cloud-init.disabled
     grep -q '^disable_splash=' $CONFIG || echo "disable_splash=1" >> $CONFIG
     grep -q '^boot_delay=' $CONFIG || echo "boot_delay=0" >> $CONFIG
-    green "     Fast boot: NetworkManager -> systemd-networkd, cloud-init and wait-online off. ✅"
+    # local-fs.target waited ~3 s for the /var/swap file (loop setup + resize); zram alone is enough at runtime
+    if [ -d /etc/rpi ]; then
+        mkdir -p /etc/rpi/swap.conf.d
+        printf '[Main]\nMechanism=zram\n' > /etc/rpi/swap.conf.d/90-rns.conf
+    fi
+    # No fsck of the FAT boot partition on every boot (~1.3 s)
+    sed -i -E '/[[:space:]]\/boot\/firmware[[:space:]]/ s/[[:space:]]+[0-9]+[[:space:]]*$/ 0/' /etc/fstab
+    # Not needed in the car: ext4 scrub cleanup, mDNS, console keymap
+    systemctl disable e2scrub_reap.service avahi-daemon.service avahi-daemon.socket keyboard-setup.service &> /dev/null
+    # The Pi kernel has ext4 built in and understands root=PARTUUID, so the initramfs only costs load time
+    if grep -q '^auto_initramfs=1' $CONFIG; then
+        sed -i 's/^auto_initramfs=1/auto_initramfs=0/' $CONFIG
+    fi
+    green "     Fast boot: NetworkManager -> systemd-networkd, cloud-init, wait-online, swap file, boot fsck, initramfs off. ✅"
 }
 
 rpi_quiet_console() {

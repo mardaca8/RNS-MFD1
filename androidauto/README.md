@@ -59,11 +59,10 @@ NAVI, AUDIO, ♪, INFO, TIM, ↩, ⚑ and the left knob (volume, power) stay wit
 
 Change these in `/etc/rnsaa.conf`, then run `sudo systemctl restart rnsaa`.
 
-## Text on the instrument cluster
-The cluster shows `ANDROID` / `AUTO` in place of TV/VIDEO. rnsaa sends it on CAN the same way the Kodi skin does (0x265 / 0x267, plus 0x665 to activate the display).
-Change the lines with `fis_line1` / `fis_line2` (8 characters each), or turn it off with `fis = false`, in `/etc/rnsaa.conf`.
-
-`fis_nowplaying = true` would show the artist (line 1) and song (line 2) instead, but it needs `openauto-patch/media-status.patch`, which the installer does not apply: with it the phone sent no video at all (black screen).
+## Text on the instrument cluster (off)
+With `fis = true` in `/etc/rnsaa.conf`, rnsaa sends `fis_line1` / `fis_line2` (8 characters each) the way the Kodi skin does on RNS-E/RNS-D cars (0x265 / 0x267, plus 0x665 to activate the display).
+On the RNS-MFD1 this does nothing: the CAN bus the Pi is on carries only the MFD and the TV tuner (IDs 001, 218, 248, 264, 418, 448, 464), and the MFD probably sends its own cluster text (TV/VIDEO) over a separate 3-wire line. So it is off by default.
+`fis_nowplaying` would need `openauto-patch/media-status.patch`, which the installer does not apply: with it the phone sent no video at all (black screen).
 
 ## Checking the buttons
 ```bash
