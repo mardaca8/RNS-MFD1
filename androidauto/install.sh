@@ -102,9 +102,11 @@ apply_openauto_patch() {
     cat "$SRC/openauto-patch/CMakeLists.rns.txt" >> $BUILD/openauto/CMakeLists.txt
     # No openauto/crankshaft menu: black splash (or /etc/openauto/splash.png) until Android Auto starts
     git -C $BUILD/openauto apply "$SRC/openauto-patch/autoapp-splash.patch" || { red "     autoapp splash patch failed. ❌"; exit 1; }
+    # The phone lists the car as "RNS-MFD" instead of "Crankshaft"; left-hand drive (side bar on the left)
+    git -C $BUILD/openauto apply "$SRC/openauto-patch/vehicle-name.patch" || { red "     vehicle name patch failed. ❌"; exit 1; }
     # media-status.patch (phone's "now playing" for the cluster) must NOT be applied: with that
     # service announced the phone sent no video at all (black screen, 2026-11-28)
-    green "     openauto patches applied (low-latency video, splash). ✅"
+    green "     openauto patches applied (low-latency video, splash, vehicle name, left-hand drive). ✅"
 }
 
 build_openauto() {
@@ -315,6 +317,13 @@ configure_bluetooth() {
     sed -i 's/^#\? \?ControllerMode *=.*/ControllerMode = bredr/' /etc/bluetooth/main.conf
     sed -i 's/^#\? \?Class *=.*/Class = 0x200408/' /etc/bluetooth/main.conf
     grep -q '^Class' /etc/bluetooth/main.conf || sed -i '/^\[General\]/a Class = 0x200408' /etc/bluetooth/main.conf
+    # Name the phone shows (not the hostname). BlueZ's hostname plugin prefers PRETTY_HOSTNAME over
+    # main.conf, and a stored adapter alias beats both, so rns-bt-ready also sets the alias.
+    sed -i 's/^#\? \?Name *=.*/Name = RNS-MFD/' /etc/bluetooth/main.conf
+    grep -q '^Name' /etc/bluetooth/main.conf || sed -i '/^\[General\]/a Name = RNS-MFD' /etc/bluetooth/main.conf
+    touch /etc/machine-info
+    sed -i '/^PRETTY_HOSTNAME=/d' /etc/machine-info
+    echo 'PRETTY_HOSTNAME=RNS-MFD' >> /etc/machine-info
 
     # The phone only starts wireless Android Auto after a hands-free connection
     # (also carries call audio). bluez-alsa provides HFP/HSP; no A2DP, media goes via Android Auto.
@@ -336,6 +345,7 @@ for i in $(seq 30); do
 done
 [ -e /sys/class/bluetooth/hci0 ] || { echo "no Bluetooth adapter (hci0)"; exit 1; }
 bluetoothctl power on
+bluetoothctl system-alias RNS-MFD
 BT_ADDR=$(hciconfig hci0 2> /dev/null | awk '/BD Address/ {print $3}')
 [ -z "$BT_ADDR" ] && BT_ADDR=$(bluetoothctl list | awk '/Controller/ {print $2; exit}')
 [ -n "$BT_ADDR" ] && sed -i "s/^AdapterAddress=.*/AdapterAddress=$BT_ADDR/" /etc/openauto/openauto.ini
