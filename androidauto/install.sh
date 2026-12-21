@@ -15,6 +15,14 @@ BUILD=/opt/openauto-build
 AASDK_REF=9bf6adf933665dee26532201719fac14a047ccf1
 OPENAUTO_REF=4cc739b813622739b09352655581072fc4d39280
 
+# Settings (no questions asked). Override one for a single run, e.g.
+#   sudo VIDEO=jack WIFI_BAND=2.4 bash androidauto/install.sh
+CAN_OSC=${CAN_OSC:-8000000}   # MCP2515 crystal in Hz: 8000000 or 16000000
+VIDEO=${VIDEO:-hdmi}          # hdmi (HDMI-VGA adapter) or jack (composite from the 3.5 mm jack)
+COUNTRY=${COUNTRY:-LT}        # Wi-Fi country code
+WIFI_BAND=${WIFI_BAND:-5}     # hotspot band: 5 or 2.4 (some phones refuse wireless Android Auto on 2.4)
+REBUILD=${REBUILD:-auto}      # openauto: auto (only when versions or patches changed), yes, no
+
 # Function for green text output
 green() {
     printf "\033[32m%s\033[0m\n" "$1"
@@ -109,9 +117,22 @@ apply_openauto_patch() {
     green "     openauto patches applied (low-latency video, splash, vehicle name, left-hand drive). ✅"
 }
 
+# Fingerprint of what the openauto build depends on: pinned versions + every patch file
+build_stamp() {
+    { echo "$AASDK_REF $OPENAUTO_REF"; find "$SRC/openauto-patch" -type f | sort | xargs sha256sum | cut -d' ' -f1; } | sha256sum | cut -d' ' -f1
+}
+
 build_openauto() {
+    STAMP_FILE=$BUILD/.rns-build-stamp
     if command -v autoapp > /dev/null && command -v btservice > /dev/null; then
-        if ! whiptail --title "openauto" --yesno "openauto is already installed. Rebuild it?" 8 50; then
+        if [ "$REBUILD" = no ]; then
+            # Keep the installed build and mark it as current (e.g. it was built before stamps existed)
+            build_stamp > $STAMP_FILE
+            green "     openauto rebuild skipped (REBUILD=no), installed build marked as current. ✅"
+            return
+        fi
+        if [ "$REBUILD" = auto ] && [ "$(cat $STAMP_FILE 2> /dev/null)" = "$(build_stamp)" ]; then
+            green "     openauto is up to date, no rebuild. ✅"
             return
         fi
     fi
@@ -134,6 +155,7 @@ build_openauto() {
     (cd $BUILD/openauto && bash build.sh release --package --output-dir $BUILD/debs) || { red "     openauto build failed. ❌"; swap_off; exit 1; }
     apt-get install -y --allow-downgrades $BUILD/debs/*.deb || { red "     openauto package install failed. ❌"; swap_off; exit 1; }
     swap_off
+    build_stamp > $BUILD/.rns-build-stamp
 
     # Fall back to the source tree's units if the package did not ship them
     for unit in openauto.service openauto-btservice.service; do
@@ -251,10 +273,8 @@ EOF
 # The phone joins this hotspot for wireless Android Auto.
 # openauto's btservice reads ssid / wpa_passphrase from /etc/hostapd/hostapd.conf
 wifi_hotspot() {
-    COUNTRY=$(whiptail --title "Wi-Fi country" --inputbox "Two-letter Wi-Fi country code (e.g. LT, DE, GB):" 8 50 "LT" 3>&1 1>&2 2>&3)
-    COUNTRY=${COUNTRY:-LT}
     # Pi 3B+ is dual band. 5 GHz channel 36 (no radar/DFS wait) is what wireless Android Auto prefers.
-    if whiptail --title "Hotspot band" --yes-button " 5 GHz " --no-button " 2.4 GHz " --yesno "Wi-Fi band for the phone. 5 GHz is recommended; some phones refuse wireless Android Auto on 2.4 GHz." 10 60; then
+    if [ "$WIFI_BAND" != 2.4 ]; then
         BAND="hw_mode=a\nchannel=36\nieee80211n=1\nieee80211ac=1"
     else
         BAND="hw_mode=g\nchannel=6\nieee80211n=1"
@@ -496,16 +516,13 @@ rpi_backup
 install_packages
 build_openauto
 
-if whiptail --title "MCP2515 crystal" --yes-button " 8 MHz " --no-button " 16 MHz " --yesno "Which crystal is on your MCP2515 module?" 8 50; then
-    rpi_add_can0 8000000
-else
-    rpi_add_can0 16000000
-fi
+green "Settings: CAN crystal $CAN_OSC Hz, video $VIDEO, country $COUNTRY, hotspot $WIFI_BAND GHz, rebuild $REBUILD"
+rpi_add_can0 $CAN_OSC
 
-if whiptail --title "Video Output" --yes-button " HDMI " --no-button " JACK " --yesno "Select HDMI-VGA adapter (RGB) or analog composite from the 3.5 mm jack." 10 60; then
-    rpi_vga
-else
+if [ "$VIDEO" = jack ]; then
     rpi_composite
+else
+    rpi_vga
 fi
 
 rpi_audio_jack
@@ -520,6 +537,4 @@ green "Done! 🎉"
 green "After reboot: MFD -> TV, then on the phone pair Bluetooth with this Pi ($(hostname))."
 green "Wi-Fi: RNS-AndroidAuto  password: $PASS   (the phone joins it automatically)"
 red "Note: wlan0 is now a hotspot - the Pi no longer joins your home Wi-Fi. Use Ethernet or ssh $user@10.0.0.1"
-if whiptail --title "Done" --yesno "Reboot now?" 8 40; then
-    reboot
-fi
+green "Reboot to apply: sudo reboot"

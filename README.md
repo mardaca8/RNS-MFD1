@@ -376,16 +376,16 @@ sudo apt install -y git
 git clone https://github.com/maltsevvv/repository.git
 sudo bash repository/androidauto/install.sh
 ```
-The installer asks:
-| Question | Answer |
-|---|---|
-| openauto build | Starts by itself and takes **1–3 hours**. Leave the Pi powered on. |
-| MCP2515 crystal | **8 MHz** or **16 MHz**: read it from the crystal on your module |
-| Video Output | **HDMI** (VGA adapter) or **JACK** (composite) |
-| Wi-Fi country | **LT** (default) |
-| Hotspot band | **5 GHz** (recommended) |
+The installer asks no questions. These settings are used; change one for a single run by putting it before `bash`, e.g. `sudo CAN_OSC=16000000 bash repository/androidauto/install.sh`:
+| Setting | Default | Other value |
+|---|---|---|
+| `CAN_OSC` (MCP2515 crystal, read it on your module) | `8000000` | `16000000` |
+| `VIDEO` | `hdmi` (VGA adapter) | `jack` (composite) |
+| `COUNTRY` (Wi-Fi) | `LT` | any two-letter code |
+| `WIFI_BAND` (hotspot) | `5` | `2.4` |
+| `REBUILD` (openauto) | `auto`: only when the pinned versions or the patches changed | `yes`, `no` |
 
-At the end it prints the hotspot name `RNS-AndroidAuto` and its password, then offers to reboot.
+The first openauto build takes **1–3 hours**; leave the Pi powered on. At the end the installer prints the hotspot name `RNS-AndroidAuto` and its password; then run `sudo reboot`.
 After this the Pi no longer joins your home Wi-Fi. Use Ethernet, or connect to the hotspot and run `ssh <user>@10.0.0.1`.
 
 ### 5. Test the MFD buttons

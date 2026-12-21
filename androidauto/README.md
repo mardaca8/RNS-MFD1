@@ -30,12 +30,14 @@ sudo apt install -y git
 git clone https://github.com/maltsevvv/repository.git
 sudo bash repository/androidauto/install.sh
 ```
+It asks no questions. Defaults: 8 MHz MCP2515 crystal, HDMI→VGA video, country LT, 5 GHz hotspot. Change one for a single run, e.g. `sudo CAN_OSC=16000000 VIDEO=jack WIFI_BAND=2.4 COUNTRY=DE bash repository/androidauto/install.sh`.
+
 The installer:
-1. builds and installs aasdk and openauto, pinned to tested commits. This takes **1–3 hours** on a 3B+ and uses a temporary 2 GB swap file.
+1. builds and installs aasdk and openauto, pinned to tested commits. This takes **1–3 hours** on a 3B+ and uses a temporary 2 GB swap file. On later runs it rebuilds only when the pinned versions or the files in `openauto-patch/` changed (`REBUILD=yes` forces it, `REBUILD=no` skips it and marks the installed build as current).
 2. sets up `can0` at 100 kbit.
 3. sets up 480i video. With the HDMI→VGA adapter it uses `driver/rpi480i27.bin` (480i with each pixel sent twice, 27 MHz on HDMI), because adapters don't lock onto the 13.5 MHz the main installer uses.
 4. sets audio to the 3.5 mm jack.
-5. creates the hotspot `RNS-AndroidAuto` (10.0.0.1) with a random password, on 5 GHz channel 36 by default (2.4 GHz is offered too). openauto reads the password from `/etc/hostapd/hostapd.conf`.
+5. creates the hotspot `RNS-AndroidAuto` (10.0.0.1) with a random password, on 5 GHz channel 36 by default (`WIFI_BAND=2.4` for channel 6). openauto reads the password from `/etc/hostapd/hostapd.conf`.
 6. writes `/etc/openauto/openauto.ini`: 800×480 at 30 fps, touchscreen off, all buttons and the rotary knob enabled.
 7. installs `rnsaa.service` (the MFD bridge) and turns off Kodi, the cursor and the tty1 login.
 
