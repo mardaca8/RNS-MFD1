@@ -204,6 +204,8 @@ rpi_audio_jack() {
     sed -i 's/^#\?dtparam=audio=on/dtparam=audio=on/' $CONFIG
     grep -q '^dtparam=audio=on' $CONFIG || echo "dtparam=audio=on" >> $CONFIG
     sed -i "/.*hifiberry-dac.*/d" $CONFIG
+    # The firmware adds dither noise to the PWM jack output, audible as hiss in silence at high volume
+    grep -q '^disable_audio_dither=1' $CONFIG || echo "disable_audio_dither=1" >> $CONFIG
     # Straight to the jack: bcm2835 has 8 hardware subdevices, so media + navigation + calls
     # can play together without dmix (dmix stalls on bcm2835)
     cat > /etc/asound.conf << 'EOF'
@@ -399,6 +401,8 @@ configure_openauto() {
     fi
     BT_ADDR=$(bluetoothctl list 2> /dev/null | awk '/Controller/ {print $2; exit}')
     [ -n "$BT_ADDR" ] && sed -i "s/^AdapterAddress=.*/AdapterAddress=$BT_ADDR/" /etc/openauto/openauto.ini
+    # Loading screen shown by the splash patch (autoapp.cpp) until Android Auto starts
+    cp "$SRC/splash.png" /etc/openauto/splash.png
 
     # rnsaa (Type=simple) counts as started before Python has created its virtual keyboard. If
     # openauto opened the input devices first, the MFD buttons did nothing on some boots.
