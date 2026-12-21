@@ -385,7 +385,7 @@ The installer asks no questions. These settings are used; change one for a singl
 | `WIFI_BAND` (hotspot) | `5` | `2.4` |
 | `REBUILD` (openauto) | `auto`: only when the pinned versions or the patches changed | `yes`, `no` |
 
-The first openauto build takes **1–3 hours**; leave the Pi powered on. At the end the installer prints the hotspot name `RNS-AndroidAuto` and its password; then run `sudo reboot`.
+The first openauto build takes **1–3 hours**; leave the Pi powered on. The installer also makes the SD card read-only from the next boot (`READONLY=no` to skip), so cutting the power with the ignition is safe; `sudo rns-rw` + reboot makes it writable again (needed to rerun the installer or pair a new phone), `sudo rns-ro` + reboot locks it. At the end the installer prints the hotspot name `RNS-AndroidAuto` and its password; then run `sudo reboot`.
 After this the Pi no longer joins your home Wi-Fi. Use Ethernet, or connect to the hotspot and run `ssh <user>@10.0.0.1`.
 
 ### 5. Test the MFD buttons

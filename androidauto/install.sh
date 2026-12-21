@@ -22,6 +22,7 @@ VIDEO=${VIDEO:-hdmi}          # hdmi (HDMI-VGA adapter) or jack (composite from 
 COUNTRY=${COUNTRY:-LT}        # Wi-Fi country code
 WIFI_BAND=${WIFI_BAND:-5}     # hotspot band: 5 or 2.4 (some phones refuse wireless Android Auto on 2.4)
 REBUILD=${REBUILD:-auto}      # openauto: auto (only when versions or patches changed), yes, no
+READONLY=${READONLY:-yes}     # read-only SD card after the next reboot (safe to cut power): yes or no
 
 # Function for green text output
 green() {
@@ -50,6 +51,11 @@ check_system() {
     green "OS: $PRETTY_NAME"
     if [ "$VERSION_CODENAME" != "trixie" ]; then
         red "     Raspberry Pi OS Lite trixie is required (aasdk only supports trixie). ❌"
+        exit 1
+    fi
+    if grep -q 'overlayroot=tmpfs' /proc/cmdline; then
+        red "     The SD card is read-only now: everything this installer changes would be lost at power-off. ❌"
+        red "     First run: sudo rns-rw   then: sudo reboot   then run the installer again."
         exit 1
     fi
     MODEL=$(tr -d '\0' < /proc/device-tree/model)
@@ -490,11 +496,59 @@ EOF
     sed -i -E '/[[:space:]]\/boot\/firmware[[:space:]]/ s/[[:space:]]+[0-9]+[[:space:]]*$/ 0/' /etc/fstab
     # Not needed in the car: ext4 scrub cleanup, mDNS, console keymap
     systemctl disable e2scrub_reap.service avahi-daemon.service avahi-daemon.socket keyboard-setup.service &> /dev/null
-    # The Pi kernel has ext4 built in and understands root=PARTUUID, so the initramfs only costs load time
-    if grep -q '^auto_initramfs=1' $CONFIG; then
-        sed -i 's/^auto_initramfs=1/auto_initramfs=0/' $CONFIG
+    # (The initramfs stays on: the read-only overlay is set up there, see rpi_readonly.)
+    green "     Fast boot: NetworkManager -> systemd-networkd, cloud-init, wait-online, swap file, boot fsck off. ✅"
+}
+
+# The car cuts the Pi's power with the ignition. With the overlay file system (overlayroot, the
+# same as raspi-config's "Overlay File System") the SD card is never written: changes go to RAM and
+# vanish at power-off, so a power cut cannot corrupt it. rns-rw / rns-ro switch it off / on.
+rpi_readonly() {
+    if ! dpkg -s overlayroot &> /dev/null; then
+        # The Pi often has no internet: the verified Debian trixie packages are in offline-debs/
+        apt-get install -y --no-install-recommends overlayroot &> /dev/null \
+            || dpkg -i "$SRC"/offline-debs/*.deb \
+            || { red "     overlayroot install failed, SD card stays writable. ❌"; return; }
     fi
-    green "     Fast boot: NetworkManager -> systemd-networkd, cloud-init, wait-online, swap file, boot fsck, initramfs off. ✅"
+    # overlayroot runs in the initramfs, so the firmware has to load it
+    if grep -q '^auto_initramfs=' $CONFIG; then
+        sed -i 's/^auto_initramfs=.*/auto_initramfs=1/' $CONFIG
+    else
+        echo "auto_initramfs=1" >> $CONFIG
+    fi
+    lsinitramfs /boot/firmware/initramfs8 2> /dev/null | grep -q overlayroot || update-initramfs -u
+
+    cat > /usr/local/bin/rns-ro << 'EOF'
+#!/bin/sh
+# Read-only SD card from the next boot: changes go to RAM, so cutting the power is harmless
+[ "$(id -u)" = 0 ] || { echo "Run with sudo: sudo rns-ro"; exit 1; }
+if grep -q 'overlayroot=tmpfs' /proc/cmdline; then
+    echo "The SD card is already read-only."
+    exit 0
+fi
+raspi-config nonint do_overlayfs 0   # overlay on + boot partition read-only
+echo "Read-only from the next boot: sudo reboot"
+EOF
+    cat > /usr/local/bin/rns-rw << 'EOF'
+#!/bin/sh
+# Writable SD card from the next boot: to rerun the installer, pair a new phone or change settings
+[ "$(id -u)" = 0 ] || { echo "Run with sudo: sudo rns-rw"; exit 1; }
+raspi-config nonint do_overlayfs 1   # overlay off (and boot partition writable, if not booted read-only)
+if grep -q 'overlayroot=tmpfs' /proc/cmdline; then
+    # Booted read-only: /etc/fstab here is in RAM, so make the boot partition writable on the real root
+    overlayroot-chroot sed -i -E 's#^(.*/boot/firmware.*)defaults,ro#\1defaults#' /etc/fstab
+    echo "Writable from the next boot: sudo reboot"
+else
+    echo "The SD card is writable now. When done: sudo rns-ro"
+fi
+EOF
+    chmod +x /usr/local/bin/rns-ro /usr/local/bin/rns-rw
+    if [ "$READONLY" = yes ]; then
+        rns-ro > /dev/null
+        green "     Read-only SD card from the next boot (sudo rns-rw to make changes). ✅"
+    else
+        green "     Read-only SD card available, not switched on (sudo rns-ro). ✅"
+    fi
 }
 
 rpi_quiet_console() {
@@ -532,6 +586,7 @@ configure_openauto
 install_bridge
 rpi_fast_boot
 rpi_quiet_console
+rpi_readonly
 
 green "Done! 🎉"
 green "After reboot: MFD -> TV, then on the phone pair Bluetooth with this Pi ($(hostname))."

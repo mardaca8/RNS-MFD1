@@ -40,6 +40,22 @@ The installer:
 5. creates the hotspot `RNS-AndroidAuto` (10.0.0.1) with a random password, on 5 GHz channel 36 by default (`WIFI_BAND=2.4` for channel 6). openauto reads the password from `/etc/hostapd/hostapd.conf`.
 6. writes `/etc/openauto/openauto.ini`: 800×480 at 30 fps, touchscreen off, all buttons and the rotary knob enabled.
 7. installs `rnsaa.service` (the MFD bridge) and turns off Kodi, the cursor and the tty1 login.
+8. makes the SD card read-only from the next boot (`READONLY=no` to skip), see below.
+
+## Read-only SD card (power cut by the ignition)
+The car cuts the Pi's power without a shutdown. To keep the SD card safe, it runs read-only: all changes go to RAM and are gone after a power-off, so cutting the power cannot damage anything. This is Raspberry Pi OS's "Overlay File System" (`overlayroot`). The packages are in `offline-debs/`, so it also installs without internet.
+
+To change anything (rerun the installer, **pair a new phone**, edit `/etc/rnsaa.conf`), make the card writable first:
+```bash
+sudo rns-rw
+sudo reboot
+```
+make the change, then lock it again:
+```bash
+sudo rns-ro
+sudo reboot
+```
+The installer refuses to run while the card is read-only. Bluetooth pairing made in read-only mode is forgotten at power-off, so pair new phones in writable mode.
 
 **First connection:** on the MFD select **TV**. On the phone, pair Bluetooth with the Pi. The phone then joins the hotspot by itself and Android Auto starts.
 After that `rns-bt-reconnect.service` connects to the trusted phone automatically once openauto is ready. If the phone is connected over Bluetooth but no Android Auto session starts within 30 s, it disconnects and reconnects the phone.
