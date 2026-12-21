@@ -504,11 +504,23 @@ EOF
 # same as raspi-config's "Overlay File System") the SD card is never written: changes go to RAM and
 # vanish at power-off, so a power cut cannot corrupt it. rns-rw / rns-ro switch it off / on.
 rpi_readonly() {
+    # "/" is mounted as /dev/root, so MODULES=dep fails ("failed to determine device for /"). SD card
+    # and ext4 are built into the Pi kernel; the overlayroot hook adds the overlay module itself.
+    echo "MODULES=list" > /etc/initramfs-tools/conf.d/rns-modules
     if ! dpkg -s overlayroot &> /dev/null; then
         # The Pi often has no internet: the verified Debian trixie packages are in offline-debs/
-        apt-get install -y --no-install-recommends overlayroot &> /dev/null \
-            || dpkg -i "$SRC"/offline-debs/*.deb \
-            || { red "     overlayroot install failed, SD card stays writable. ❌"; return; }
+        apt-get install -y --no-install-recommends overlayroot &> /dev/null || dpkg -i "$SRC"/offline-debs/*.deb
+    fi
+    # Finish an earlier attempt whose initramfs trigger failed
+    dpkg --configure -a
+    if ! dpkg -s overlayroot &> /dev/null; then
+        red "     overlayroot install failed, SD card stays writable. ❌"
+        return
+    fi
+    lsinitramfs /boot/firmware/initramfs8 2> /dev/null | grep -q overlayroot || update-initramfs -u
+    if ! lsinitramfs /boot/firmware/initramfs8 2> /dev/null | grep -q overlayroot; then
+        red "     initramfs without overlayroot, SD card stays writable. ❌"
+        return
     fi
     # overlayroot runs in the initramfs, so the firmware has to load it
     if grep -q '^auto_initramfs=' $CONFIG; then
@@ -516,7 +528,6 @@ rpi_readonly() {
     else
         echo "auto_initramfs=1" >> $CONFIG
     fi
-    lsinitramfs /boot/firmware/initramfs8 2> /dev/null | grep -q overlayroot || update-initramfs -u
 
     cat > /usr/local/bin/rns-ro << 'EOF'
 #!/bin/sh
