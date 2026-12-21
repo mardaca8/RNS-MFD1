@@ -72,6 +72,11 @@ rpi_backup() {
 
 install_packages() {
     echo "Installing packages..."
+    # "/" is mounted as /dev/root, so the initramfs build with MODULES=dep fails ("failed to determine
+    # device for /") and every apt run after it fails too. SD card and ext4 are built into the Pi
+    # kernel; the overlayroot hook (rpi_readonly) adds the overlay module itself.
+    mkdir -p /etc/initramfs-tools/conf.d
+    echo "MODULES=list" > /etc/initramfs-tools/conf.d/rns-modules
     apt-get update
     apt-get install -y \
         python3-can python3-evdev can-utils alsa-utils pulseaudio pulseaudio-utils bluez bluez-firmware bluez-tools bluez-alsa-utils pi-bluetooth hostapd rfkill \
@@ -504,9 +509,6 @@ EOF
 # same as raspi-config's "Overlay File System") the SD card is never written: changes go to RAM and
 # vanish at power-off, so a power cut cannot corrupt it. rns-rw / rns-ro switch it off / on.
 rpi_readonly() {
-    # "/" is mounted as /dev/root, so MODULES=dep fails ("failed to determine device for /"). SD card
-    # and ext4 are built into the Pi kernel; the overlayroot hook adds the overlay module itself.
-    echo "MODULES=list" > /etc/initramfs-tools/conf.d/rns-modules
     if ! dpkg -s overlayroot &> /dev/null; then
         # The Pi often has no internet: the verified Debian trixie packages are in offline-debs/
         apt-get install -y --no-install-recommends overlayroot &> /dev/null || dpkg -i "$SRC"/offline-debs/*.deb
