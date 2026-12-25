@@ -123,14 +123,16 @@ apply_openauto_patch() {
     git -C $BUILD/openauto apply "$SRC/openauto-patch/autoapp-splash.patch" || { red "     autoapp splash patch failed. ❌"; exit 1; }
     # The phone lists the car as "RNS-MFD" instead of "Crankshaft"; left-hand drive (side bar on the left)
     git -C $BUILD/openauto apply "$SRC/openauto-patch/vehicle-name.patch" || { red "     vehicle name patch failed. ❌"; exit 1; }
+    # Silence instead of the last bit of music on repeat while the phone sends no audio (voice assistant)
+    git -C $BUILD/openauto apply "$SRC/openauto-patch/audio-silence.patch" || { red "     audio silence patch failed. ❌"; exit 1; }
     # media-status.patch (phone's "now playing" for the cluster) must NOT be applied: with that
     # service announced the phone sent no video at all (black screen, 2026-11-28)
-    green "     openauto patches applied (low-latency video, splash, vehicle name, left-hand drive). ✅"
+    green "     openauto patches applied (low-latency video, splash, vehicle name, left-hand drive, audio silence). ✅"
 }
 
 # Fingerprint of what the openauto build depends on: pinned versions + every patch file
 build_stamp() {
-    { echo "$AASDK_REF $OPENAUTO_REF"; find "$SRC/openauto-patch" -type f | sort | xargs sha256sum | cut -d' ' -f1; } | sha256sum | cut -d' ' -f1
+    { echo "$AASDK_REF $OPENAUTO_REF"; find "$SRC/openauto-patch" -type f | LC_ALL=C sort | xargs sha256sum | cut -d' ' -f1; } | sha256sum | cut -d' ' -f1
 }
 
 build_openauto() {
@@ -162,9 +164,11 @@ build_openauto() {
 
     checkout opencardev/openauto $BUILD/openauto $OPENAUTO_REF
     apply_openauto_patch
-    rm -rf $BUILD/debs
+    # Only the new package: the build script copies every .deb it finds, old ones too
+    rm -rf $BUILD/debs $BUILD/openauto/build-release/*.deb
     (cd $BUILD/openauto && bash build.sh release --package --output-dir $BUILD/debs) || { red "     openauto build failed. ❌"; swap_off; exit 1; }
-    apt-get install -y --allow-downgrades $BUILD/debs/*.deb || { red "     openauto package install failed. ❌"; swap_off; exit 1; }
+    # The version is just the date + commit: without --reinstall apt skips a second build of the same day
+    apt-get install -y --reinstall --allow-downgrades $BUILD/debs/*.deb || { red "     openauto package install failed. ❌"; swap_off; exit 1; }
     swap_off
     build_stamp > $BUILD/.rns-build-stamp
 
