@@ -1,0 +1,44 @@
+diff --git a/src/autoapp/Service/AndroidAutoEntity.cpp b/src/autoapp/Service/AndroidAutoEntity.cpp
+index 9e5d94d..2217645 100644
+--- a/src/autoapp/Service/AndroidAutoEntity.cpp
++++ b/src/autoapp/Service/AndroidAutoEntity.cpp
+@@ -16,6 +16,8 @@
+ *  along with openauto. If not, see <http://www.gnu.org/licenses/>.
+ */
+ 
++#include <QByteArray>
++#include <google/protobuf/unknown_field_set.h>
+ #include <aasdk/Channel/Control/ControlServiceChannel.hpp>
+ #include <f1x/openauto/autoapp/Service/AndroidAutoEntity.hpp>
+ #include <f1x/openauto/Common/Log.hpp>
+@@ -204,6 +206,14 @@ namespace f1x {
+           headUnitInfo->set_head_unit_model("RNS-MFD Android Auto");
+           headUnitInfo->set_head_unit_software_build("1");
+           headUnitInfo->set_head_unit_software_version("1.0");
++          // RNS-MFD1: no microphone on the Pi (RNS_MIC=phone). The phone records with its own one only
++          // for a motorcycle that announces no microphone (ServiceFactory leaves the service out).
++          // aasdk's HeadUnitInfo lacks this field: 9 = vehicle type, 3 = motorcycle. The phone keeps
++          // the type it stored for a known vehicle id, so this mode needs an id of its own.
++          if (qgetenv("RNS_MIC") == "phone") {
++            headUnitInfo->mutable_unknown_fields()->AddVarint(9, 3);
++            headUnitInfo->set_vehicle_id("2024110822150988-moto");
++          }
+ 
+           std::for_each(serviceList_.begin(), serviceList_.end(),
+                         std::bind(&IService::fillFeatures, std::placeholders::_1, std::ref(serviceDiscoveryResponse)));
+diff --git a/src/autoapp/Service/ServiceFactory.cpp b/src/autoapp/Service/ServiceFactory.cpp
+index 6c04ab2..262994b 100644
+--- a/src/autoapp/Service/ServiceFactory.cpp
++++ b/src/autoapp/Service/ServiceFactory.cpp
+@@ -191,6 +191,11 @@ namespace f1x::openauto::autoapp::service {
+   void ServiceFactory::createMediaSourceServices(f1x::openauto::autoapp::service::ServiceList &serviceList,
+                                                  aasdk::messenger::IMessenger::Pointer messenger) {
+     OPENAUTO_LOG(info) << "[ServiceFactory] createMediaSourceServices()";
++    // RNS-MFD1: without this service the phone uses its own microphone (see AndroidAutoEntity.cpp)
++    if (qgetenv("RNS_MIC") == "phone") {
++      OPENAUTO_LOG(info) << "[ServiceFactory] RNS_MIC=phone, no microphone service: the phone records itself";
++      return;
++    }
+     projection::IAudioInput::Pointer audioInput(new projection::QtAudioInput(1, 16, 16000),
+                                                 std::bind(&QObject::deleteLater, std::placeholders::_1));
+     serviceList.emplace_back(std::make_shared<mediasource::MicrophoneMediaSourceService>(ioService_, messenger,

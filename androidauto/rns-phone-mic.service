@@ -1,0 +1,16 @@
+[Unit]
+Description=Keep call audio on the phone (no microphone on the Pi)
+Requires=bluetooth.service
+After=bluetooth.service
+# bluez-alsa must find the call audio socket taken
+Before=bluealsa.service rns-bt-reconnect.service
+
+[Service]
+Type=notify
+ExecStartPre=/usr/local/bin/rns-bt-ready
+ExecStart=/usr/local/bin/rns-phone-mic
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -20,7 +20,7 @@ Wireless Android Auto on the VW **RNS-MFD (MFD1)**, using the MFD's TV input and
 | MCP2515 + SN65HVD230 CAN module | Wired as **CAN0** in the [main README](../README.md#raspberry-PI-connect-modules) |
 | Video: HDMI→VGA adapter **or** a 3.5 mm TRRS breakout | Same options as the main project. The Pi 3B+ jack carries audio L/R **and** composite video. |
 | 3.5 mm jack → MFD TV audio L/R/GND | Use a **ground-loop isolator** |
-| Optional USB microphone | Needed for Google Assistant and calls |
+| Optional USB microphone | Not needed: the phone's own microphone is used, see [Microphone](#microphone) |
 | Phone | Android 11 or newer, with wireless Android Auto |
 
 ## Install
@@ -30,7 +30,7 @@ sudo apt install -y git
 git clone https://github.com/maltsevvv/repository.git
 sudo bash repository/androidauto/install.sh
 ```
-It asks no questions. Defaults: 8 MHz MCP2515 crystal, HDMI→VGA video, country LT, 5 GHz hotspot. Change one for a single run, e.g. `sudo CAN_OSC=16000000 VIDEO=jack WIFI_BAND=2.4 COUNTRY=DE bash repository/androidauto/install.sh`.
+It asks no questions. Defaults: 8 MHz MCP2515 crystal, HDMI→VGA video, country LT, 5 GHz hotspot. Voice input and calls use the phone's microphone (`MIC=phone`). Change one for a single run, e.g. `sudo CAN_OSC=16000000 VIDEO=jack WIFI_BAND=2.4 COUNTRY=DE bash repository/androidauto/install.sh`.
 
 The installer:
 1. builds and installs aasdk and openauto, pinned to tested commits. This takes **1–3 hours** on a 3B+ and uses a temporary 2 GB swap file. On later runs it rebuilds only when the pinned versions or the files in `openauto-patch/` changed (`REBUILD=yes` forces it, `REBUILD=no` skips it and marks the installed build as current).
@@ -109,6 +109,13 @@ Keys typed in this terminal act as MFD buttons. They go through the same `[butto
 | q | quit | |
 
 A USB keyboard plugged into the Pi also works directly in openauto: arrows, Enter = select, Esc = back, H = home.
+
+## Microphone
+The Pi has no microphone, so by default (`MIC=phone`) the phone's own one is used. Keep the phone in a holder, not in a pocket.
+- **Voice input:** Android Auto always records through the car, except on a motorcycle that announces no microphone. So openauto presents itself as one (`openauto-patch/phone-mic.patch`, switched on by `RNS_MIC=phone` in the `openauto.service` drop-in). The phone sees a new vehicle, so confirm the connection on the phone once.
+- **Calls:** Bluetooth hands-free can't split a call: microphone and speaker are always on the same device. `rns-phone-mic.service` refuses the call audio link to the Pi, so the call stays on the phone and **the caller is heard from the phone, not the car speakers**. Turn on the phone's loudspeaker if it doesn't do so by itself.
+
+With a USB microphone on the Pi, run the installer with `MIC=pi`: Android Auto then records through the Pi. That covers voice input only; call audio is not connected to the Pi's microphone and jack.
 
 ## Logs
 ```bash

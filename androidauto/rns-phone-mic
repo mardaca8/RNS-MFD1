@@ -1,0 +1,56 @@
+#!/usr/bin/python3
+"""Keep call audio on the phone, because the Pi has no microphone.
+
+Wireless Android Auto needs the hands-free (HFP) connection, but then the phone also sends calls
+to the Pi over a Bluetooth audio (SCO) link, and nobody would hear the user. This service takes the
+adapter's only SCO listening socket before bluez-alsa does and rejects every link, so the phone
+falls back to its own microphone and speaker. The hands-free control connection is not affected.
+"""
+import os
+import re
+import socket
+import subprocess
+import sys
+
+SOL_BLUETOOTH = 274
+BT_DEFER_SETUP = 7  # the kernel leaves the link unanswered until we read (accept) or close (reject)
+
+
+def adapter_address():
+    out = subprocess.run(["hciconfig", "hci0"], capture_output=True, text=True).stdout
+    match = re.search(r"BD Address: ([0-9A-F:]{17})", out)
+    if not match:
+        sys.exit("no Bluetooth adapter (hci0)")
+    return match.group(1)
+
+
+def listen(address):
+    # Bound to the adapter's address, not "any": only then bluez-alsa's own listen() is refused
+    sock = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_SEQPACKET, socket.BTPROTO_SCO)
+    sock.bind(address.encode())
+    sock.setsockopt(SOL_BLUETOOTH, BT_DEFER_SETUP, 1)
+    sock.listen(5)
+    return sock
+
+
+def notify_ready():
+    path = os.environ.get("NOTIFY_SOCKET")
+    if path:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.sendto(b"READY=1", "\0" + path[1:] if path[0] == "@" else path)
+
+
+def reject_links(sock):
+    while True:
+        try:
+            link, _ = sock.accept()
+        except ConnectionError:  # the phone gave up first
+            continue
+        link.close()
+        print("call audio refused, it stays on the phone", flush=True)
+
+
+if __name__ == "__main__":
+    listener = listen(adapter_address())
+    notify_ready()
+    reject_links(listener)

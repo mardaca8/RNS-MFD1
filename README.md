@@ -344,7 +344,7 @@ More details: [androidauto/README.md](androidauto/README.md)
 | 3.5 mm audio cable + ground-loop isolator | Audio to the MFD TV audio input |
 | 12 V → 5 V / 3 A buck converter | Power for the Pi in the car |
 | Ethernet cable | Internet during the install: the Pi's Wi-Fi becomes the hotspot |
-| Optional USB microphone | For Google Assistant and calls |
+| Optional USB microphone | Not needed: Google Assistant and calls use the phone's own microphone |
 | Android phone | Android 11 or newer, with wireless Android Auto |
 
 ### 2. Prepare the SD card

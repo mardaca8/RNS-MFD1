@@ -21,6 +21,7 @@ CAN_OSC=${CAN_OSC:-8000000}   # MCP2515 crystal in Hz: 8000000 or 16000000
 VIDEO=${VIDEO:-hdmi}          # hdmi (HDMI-VGA adapter) or jack (composite from the 3.5 mm jack)
 COUNTRY=${COUNTRY:-LT}        # Wi-Fi country code
 WIFI_BAND=${WIFI_BAND:-5}     # hotspot band: 5 or 2.4 (some phones refuse wireless Android Auto on 2.4)
+MIC=${MIC:-phone}             # voice input and calls: phone (its own microphone) or pi (USB microphone)
 REBUILD=${REBUILD:-auto}      # openauto: auto (only when versions or patches changed), yes, no
 READONLY=${READONLY:-yes}     # read-only SD card after the next reboot (safe to cut power): yes or no
 
@@ -125,9 +126,11 @@ apply_openauto_patch() {
     git -C $BUILD/openauto apply "$SRC/openauto-patch/vehicle-name.patch" || { red "     vehicle name patch failed. ❌"; exit 1; }
     # Silence instead of the last bit of music on repeat while the phone sends no audio (voice assistant)
     git -C $BUILD/openauto apply "$SRC/openauto-patch/audio-silence.patch" || { red "     audio silence patch failed. ❌"; exit 1; }
+    # RNS_MIC=phone (set by configure_openauto): voice input uses the phone's own microphone
+    git -C $BUILD/openauto apply "$SRC/openauto-patch/phone-mic.patch" || { red "     phone microphone patch failed. ❌"; exit 1; }
     # media-status.patch (phone's "now playing" for the cluster) must NOT be applied: with that
     # service announced the phone sent no video at all (black screen, 2026-11-28)
-    green "     openauto patches applied (low-latency video, splash, vehicle name, left-hand drive, audio silence). ✅"
+    green "     openauto patches applied (low-latency video, splash, vehicle name, left-hand drive, audio silence, phone microphone). ✅"
 }
 
 # Fingerprint of what the openauto build depends on: pinned versions + every patch file
@@ -426,6 +429,15 @@ EOF
     cp "$SRC/rns-bt-reconnect.service" /etc/systemd/system/rns-bt-reconnect.service
     systemctl daemon-reload
     systemctl enable bluealsa.service rns-bt-agent.service rns-bt-reconnect.service
+    # Calls: refuse the call audio link, so the phone uses its own microphone and speaker
+    install -m 755 "$SRC/rns-phone-mic" /usr/local/bin/rns-phone-mic
+    cp "$SRC/rns-phone-mic.service" /etc/systemd/system/rns-phone-mic.service
+    systemctl daemon-reload
+    if [ "$MIC" = phone ]; then
+        systemctl enable rns-phone-mic.service
+    else
+        systemctl disable rns-phone-mic.service 2> /dev/null
+    fi
     green "     Bluetooth (hciuart, wait for hci0, pairing agent, always discoverable) configured. ✅"
 }
 
@@ -464,6 +476,7 @@ WorkingDirectory=/etc/openauto
 Environment="QT_QPA_EGLFS_HIDECURSOR=1"
 Environment="PULSE_SERVER=unix:/run/pulse/native"
 EOF
+    echo "Environment=\"RNS_MIC=$MIC\"" >> /etc/systemd/system/openauto.service.d/rns.conf
     systemctl enable bluetooth hciuart openauto.service openauto-btservice.service
     green "     openauto configured (/etc/openauto/openauto.ini). ✅"
 }
@@ -587,7 +600,7 @@ rpi_backup
 install_packages
 build_openauto
 
-green "Settings: CAN crystal $CAN_OSC Hz, video $VIDEO, country $COUNTRY, hotspot $WIFI_BAND GHz, rebuild $REBUILD"
+green "Settings: CAN crystal $CAN_OSC Hz, video $VIDEO, country $COUNTRY, hotspot $WIFI_BAND GHz, microphone $MIC, rebuild $REBUILD"
 rpi_add_can0 $CAN_OSC
 
 if [ "$VIDEO" = jack ]; then
